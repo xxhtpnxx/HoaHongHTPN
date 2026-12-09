@@ -7,8 +7,6 @@ include $(THEOS)/makefiles/common.mk
 TWEAK_NAME = CommissionTracker
 
 CommissionTracker_FILES = Tweak.x
-CommissionTracker_CFLAGS = -fobjc-arc -Wno-deprecated-declarations
+CommissionTracker_CFLAGS = -fobjc-arc -Wno-deprecated-declarations -Wno-unused-but-set-variable
 
-include $(THEOS_FRAMWORKS)/Foundation.framework/Foundation.mk
-include $(THEOS_FRAMWORKS)/UIKit.framework/UIKit.mk
 include $(THEOS)/makefiles/tweak.mk

@@ -1555,15 +1555,8 @@ static NSString *CTShortDate(NSString *ddMMyyyy) {
             [pendingLines addObject:[NSString stringWithFormat:@"- %@: %@ (hẹn %@)", d.title, CTFormatTr(net), CTShortDate(d.signDateStr)]];
         }
     }
-    NSString *detail = pendingLines.count > 0 ? [NSString stringWithFormat:@"
-
-Các căn chưa lấy:
-%@", [pendingLines componentsJoinedByString:@"
-"]] : @"";
-    NSString *txt = [NSString stringWithFormat:@"TỔNG HỢP HOA HỒNG (%ld căn)
-• Tổng thực nhận: %@
-• Đã lấy: %@
-• Chưa lấy: %@%@",
+    NSString *detail = pendingLines.count > 0 ? [NSString stringWithFormat:@"\n\nCác căn chưa lấy:\n%@", [pendingLines componentsJoinedByString:@"\n"]] : @"";
+    NSString *txt = [NSString stringWithFormat:@"TỔNG HỢP HOA HỒNG (%ld căn)\n• Tổng thực nhận: %@\n• Đã lấy: %@\n• Chưa lấy: %@%@",
                      (long)[CTDataStore shared].deals.count, CTFormatTr(total), CTFormatTr(col), CTFormatTr(pen), detail];
     [UIPasteboard generalPasteboard].string = txt;
     [self showQuickAlert:@"Đã sao chép báo cáo" msg:txt];
