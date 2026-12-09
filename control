@@ -1,0 +1,9 @@
+Package: com.huynh.commissiontracker
+Name: CommissionTracker
+Version: 1.1.0
+Architecture: iphoneos-arm64
+Description: Tweak doc lap quan ly & thong ke chot hoa hong cho iOS 16.5 rootless
+Maintainer: Huynh
+Author: Huynh
+Section: Tweaks
+Depends: firmware (>= 15.0), mobilesubstrate
