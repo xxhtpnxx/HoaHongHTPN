@@ -1,9 +1,9 @@
 Package: com.huynh.commissiontracker
-Name: CommissionTracker
-Version: 1.1.0
+Name: HoahongHTPN
+Version: 1.2.0
 Architecture: iphoneos-arm64
-Description: Tweak doc lap quan ly & thong ke chot hoa hong cho iOS 16.5 rootless
+Description: Quan ly & thong ke chot hoa hong (app ngoai man hinh chinh + nut noi) cho iOS 15-16 rootless
 Maintainer: Huynh
 Author: Huynh
 Section: Tweaks
-Depends: firmware (>= 15.0), mobilesubstrate
+Depends: firmware (>= 15.0), mobilesubstrate, uikittools
