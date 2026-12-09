@@ -1,0 +1,5 @@
+#!/bin/sh
+for u in /var/jb/usr/bin/uicache /usr/bin/uicache uicache; do
+    if command -v "$u" >/dev/null 2>&1; then "$u" -p /var/jb/Applications/HoaHong.app >/dev/null 2>&1; break; fi
+done
+exit 0
