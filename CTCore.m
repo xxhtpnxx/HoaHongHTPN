@@ -26,6 +26,7 @@ typedef NS_ENUM(NSInteger, CTStatsPeriodType) {
 @property (nonatomic, assign) double dealPrice;
 @property (nonatomic, assign) double grossCommission;
 @property (nonatomic, assign) double sharePercent;
+@property (nonatomic, assign) double netAmount; // > 0: so tien thuc nhan tu dien (tr)
 @property (nonatomic, copy) NSString *partnerNote;
 @property (nonatomic, assign) BOOL collected;
 @property (nonatomic, copy) NSString *signDateStr;
@@ -41,6 +42,7 @@ typedef NS_ENUM(NSInteger, CTStatsPeriodType) {
 @implementation CTDeal
 
 - (double)netCommission {
+    if (self.netAmount > 0.0) return self.netAmount;
     double pct = (self.sharePercent > 0.0) ? self.sharePercent : 100.0;
     return self.grossCommission * (pct / 100.0);
 }
@@ -54,6 +56,7 @@ typedef NS_ENUM(NSInteger, CTStatsPeriodType) {
         @"dealPrice": @(self.dealPrice),
         @"grossCommission": @(self.grossCommission),
         @"sharePercent": @(self.sharePercent > 0 ? self.sharePercent : 100.0),
+        @"netAmount": @(self.netAmount > 0 ? self.netAmount : 0.0),
         @"partnerNote": self.partnerNote ?: @"",
         @"collected": @(self.collected),
         @"signDateStr": self.signDateStr ?: @""
@@ -74,6 +77,8 @@ typedef NS_ENUM(NSInteger, CTStatsPeriodType) {
     }
     d.sharePercent = (dict[@"sharePercent"] != nil) ? [dict[@"sharePercent"] doubleValue] : 100.0;
     if (d.sharePercent <= 0) d.sharePercent = 100.0;
+    d.netAmount = [dict[@"netAmount"] doubleValue];
+    if (d.netAmount < 0) d.netAmount = 0;
     d.partnerNote = dict[@"partnerNote"] ?: @"";
     d.collected = [dict[@"collected"] boolValue];
     d.signDateStr = dict[@"signDateStr"] ?: @"";
@@ -538,7 +543,10 @@ static void CTStyleColumnTable(UITableView *tv) {
         ? [UIColor colorWithRed:0.18 green:0.83 blue:0.52 alpha:1.0]
         : [UIColor colorWithRed:0.96 green:0.56 blue:0.25 alpha:1.0];
 
-    if (deal.sharePercent > 0 && fabs(deal.sharePercent - 100.0) > 0.1) {
+    if (deal.netAmount > 0) {
+        self.shareSubLabel.text = @"tự điền";
+        self.shareSubLabel.hidden = NO;
+    } else if (deal.sharePercent > 0 && fabs(deal.sharePercent - 100.0) > 0.1) {
         self.shareSubLabel.text = [NSString stringWithFormat:@"%.0f%%", deal.sharePercent];
         self.shareSubLabel.hidden = NO;
     } else {
@@ -1557,11 +1565,6 @@ static void CTStyleColumnTable(UITableView *tv) {
         tf.text = existing ? [NSString stringWithFormat:@"%g", existing.grossCommission] : @"";
     }];
     [ac addTextFieldWithConfigurationHandler:^(UITextField *tf) {
-        tf.placeholder = @"Tỷ lệ nhận của mình (%, mặc định 100)";
-        tf.keyboardType = UIKeyboardTypeDecimalPad;
-        tf.text = existing ? [NSString stringWithFormat:@"%g", existing.sharePercent] : @"100";
-    }];
-    [ac addTextFieldWithConfigurationHandler:^(UITextField *tf) {
         tf.placeholder = @"Ngày cọc (dd/MM/yyyy, trống = chưa cọc)";
         tf.text = existing.depositDateStr ?: @"";
     }];
@@ -1573,17 +1576,37 @@ static void CTStyleColumnTable(UITableView *tv) {
         tf.placeholder = @"Ghi chú chia hoa hồng / nguồn (tuỳ chọn)";
         tf.text = existing.partnerNote ?: @"";
     }];
+    [ac addTextFieldWithConfigurationHandler:^(UITextField *tf) {
+        tf.placeholder = @"Thực nhận: 50% hoặc số tiền (tr, VD: 6)";
+        tf.keyboardType = UIKeyboardTypeNumbersAndPunctuation;
+        if (existing && existing.netAmount > 0) {
+            tf.text = [NSString stringWithFormat:@"%g", existing.netAmount];
+        } else if (existing) {
+            tf.text = [NSString stringWithFormat:@"%g%%", existing.sharePercent > 0 ? existing.sharePercent : 100.0];
+        } else {
+            tf.text = @"100%";
+        }
+    }];
 
     UIAlertAction *saveAct = [UIAlertAction actionWithTitle:@"Lưu" style:UIAlertActionStyleDefault handler:^(UIAlertAction * _Nonnull action) {
         NSString *t = [ac.textFields[0].text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
         if (t.length == 0) t = @"Căn chốt mới";
         double pr = [[ac.textFields[1].text stringByReplacingOccurrencesOfString:@"," withString:@"."] doubleValue];
         double cm = [[ac.textFields[2].text stringByReplacingOccurrencesOfString:@"," withString:@"."] doubleValue];
-        double pct = [[ac.textFields[3].text stringByReplacingOccurrencesOfString:@"," withString:@"."] doubleValue];
-        if (pct <= 0 || pct > 100) pct = 100.0;
-        NSString *dep = [ac.textFields[4].text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
-        NSString *sgn = [ac.textFields[5].text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
-        NSString *note = [ac.textFields[6].text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        NSString *dep = [ac.textFields[3].text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        NSString *sgn = [ac.textFields[4].text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        NSString *note = [ac.textFields[5].text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        // Dong cuoi: "50%" = theo phan tram hoa hong tong; "6" = so tien tu dien (tr); trong = 100%
+        NSString *netRaw = [[ac.textFields[6].text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]]
+                            stringByReplacingOccurrencesOfString:@"," withString:@"."];
+        double pct = 100.0, netAmt = 0.0;
+        if ([netRaw containsString:@"%"]) {
+            pct = [[netRaw stringByReplacingOccurrencesOfString:@"%" withString:@""] doubleValue];
+            if (pct <= 0 || pct > 100) pct = 100.0;
+        } else if (netRaw.length > 0) {
+            netAmt = [netRaw doubleValue];
+            if (netAmt < 0) netAmt = 0;
+        }
 
         CTDeal *target = existing ?: [[CTDeal alloc] init];
         if (!existing) {
@@ -1595,6 +1618,7 @@ static void CTStyleColumnTable(UITableView *tv) {
         target.dealPrice = pr;
         target.grossCommission = cm;
         target.sharePercent = pct;
+        target.netAmount = netAmt;
         target.depositDateStr = dep;
         target.noDeposit = (dep.length == 0);
         target.signDateStr = sgn;
