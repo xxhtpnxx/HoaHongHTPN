@@ -1,6 +1,6 @@
 Package: com.huynh.commissiontracker
 Name: HoahongHTPN
-Version: 1.3.1
+Version: 1.4.0
 Architecture: iphoneos-arm64
 Description: Quan ly & thong ke chot hoa hong (app ngoai man hinh chinh + nut noi) cho iOS 15-16 rootless
 Maintainer: Huynh

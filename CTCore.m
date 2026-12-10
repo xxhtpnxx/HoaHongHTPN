@@ -35,9 +35,33 @@ typedef NS_ENUM(NSInteger, CTStatsPeriodType) {
 - (NSDictionary *)toDictionary;
 + (instancetype)fromDictionary:(NSDictionary *)dict;
 - (NSDate *)signDate;
++ (NSDateFormatter *)dateFormatter;
 - (NSInteger)daysUntilSignDate;
 - (BOOL)isOverdue;
 @end
+
+// Doc ngay linh hoat: dd/MM/yyyy, d/M/yyyy, d/M/yy, d/M (lay nam hien tai)
+static NSDate *CTParseFlexibleDate(NSString *raw) {
+    NSString *s = [[raw ?: @"" stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]]
+                   stringByReplacingOccurrencesOfString:@"-" withString:@"/"];
+    s = [s stringByReplacingOccurrencesOfString:@"." withString:@"/"];
+    NSArray<NSString *> *parts = [s componentsSeparatedByString:@"/"];
+    if (parts.count < 2 || parts.count > 3) return nil;
+    NSInteger day = parts[0].integerValue, month = parts[1].integerValue;
+    NSCalendar *cal = [NSCalendar currentCalendar];
+    NSInteger year = [cal component:NSCalendarUnitYear fromDate:[NSDate date]];
+    if (parts.count == 3 && parts[2].length > 0) {
+        year = parts[2].integerValue;
+        if (year < 100) year += 2000;
+    }
+    if (day < 1 || day > 31 || month < 1 || month > 12 || year < 2000 || year > 2100) return nil;
+    NSDateComponents *c = [[NSDateComponents alloc] init];
+    c.day = day; c.month = month; c.year = year; c.hour = 12;
+    NSDate *d = [cal dateFromComponents:c];
+    if (!d) return nil;
+    if ([cal component:NSCalendarUnitMonth fromDate:d] != month) return nil;
+    return d;
+}
 
 @implementation CTDeal
 
@@ -98,7 +122,7 @@ typedef NS_ENUM(NSInteger, CTStatsPeriodType) {
 
 - (NSDate *)signDate {
     if (self.signDateStr.length == 0) return nil;
-    return [[CTDeal dateFormatter] dateFromString:self.signDateStr];
+    return CTParseFlexibleDate(self.signDateStr);
 }
 
 - (NSInteger)daysUntilSignDate {
@@ -714,6 +738,492 @@ static void CTStyleColumnTable(UITableView *tv) {
             [lbl drawAtPoint:CGPointMake(centerX - s.width * 0.5, bottomY + 5) withAttributes:attrs];
         }
     }
+}
+
+@end
+
+// ===== Trang nhap/sua can chot (Mau A) =====
+@interface CTDealEditorViewController : UIViewController <UITextFieldDelegate>
+@property (nonatomic, strong) CTDeal *existing;
+@property (nonatomic, copy) void (^onDone)(void);
+@property (nonatomic, strong) UIScrollView *scroll;
+@property (nonatomic, strong) UITextField *titleField, *priceField, *grossField, *valueField, *noteField;
+@property (nonatomic, strong) UILabel *valueUnitLabel, *previewLabel;
+@property (nonatomic, strong) UIButton *modePctBtn, *modeAmtBtn;
+@property (nonatomic, strong) NSArray<UIButton *> *chipButtons;
+@property (nonatomic, strong) UIView *chipRow;
+@property (nonatomic, strong) UISwitch *depositSwitch, *signSwitch;
+@property (nonatomic, strong) UIDatePicker *depositPicker, *signPicker;
+@property (nonatomic, strong) UIView *depositRow, *signRow;
+@property (nonatomic, assign) BOOL amountMode;
+@end
+
+static UIColor *CTEdBg(void)    { return [UIColor colorWithRed:0.059 green:0.067 blue:0.059 alpha:1.0]; }
+static UIColor *CTEdGroup(void) { return [UIColor colorWithRed:0.110 green:0.125 blue:0.118 alpha:1.0]; }
+static UIColor *CTEdGreen(void) { return [UIColor colorWithRed:0.18 green:0.83 blue:0.52 alpha:1.0]; }
+static UIColor *CTEdGold(void)  { return [UIColor colorWithRed:0.96 green:0.78 blue:0.28 alpha:1.0]; }
+static UIColor *CTEdLabel(void) { return [UIColor colorWithRed:0.85 green:0.87 blue:0.85 alpha:1.0]; }
+
+static double CTParseNumber(NSString *s) {
+    NSString *t = [[s ?: @"" stringByReplacingOccurrencesOfString:@"," withString:@"."]
+                   stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    return [t doubleValue];
+}
+
+@implementation CTDealEditorViewController
+
+- (UILabel *)sectionHeader:(NSString *)text {
+    UILabel *l = [[UILabel alloc] init];
+    l.text = text;
+    l.font = [UIFont systemFontOfSize:12 weight:UIFontWeightBold];
+    l.textColor = [UIColor colorWithWhite:0.56 alpha:1.0];
+    return l;
+}
+
+- (UIStackView *)groupWithRows:(NSArray<UIView *> *)rows {
+    UIStackView *g = [[UIStackView alloc] init];
+    g.axis = UILayoutConstraintAxisVertical;
+    g.backgroundColor = CTEdGroup();
+    g.layer.cornerRadius = 12;
+    g.clipsToBounds = YES;
+    for (NSUInteger i = 0; i < rows.count; i++) {
+        if (i > 0) {
+            UIView *line = [[UIView alloc] init];
+            line.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.07];
+            [line.heightAnchor constraintEqualToConstant:0.5].active = YES;
+            [g addArrangedSubview:line];
+        }
+        [g addArrangedSubview:rows[i]];
+    }
+    return g;
+}
+
+- (UIView *)rowWithLabel:(NSString *)label right:(UIView *)right unit:(NSString *)unit height:(CGFloat)h {
+    UIView *row = [[UIView alloc] init];
+    [row.heightAnchor constraintEqualToConstant:h].active = YES;
+    UILabel *l = [[UILabel alloc] init];
+    l.text = label;
+    l.font = [UIFont systemFontOfSize:15];
+    l.textColor = CTEdLabel();
+    l.translatesAutoresizingMaskIntoConstraints = NO;
+    [l setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    [row addSubview:l];
+    right.translatesAutoresizingMaskIntoConstraints = NO;
+    [row addSubview:right];
+    NSMutableArray *cs = [@[
+        [l.leadingAnchor constraintEqualToAnchor:row.leadingAnchor constant:14],
+        [l.centerYAnchor constraintEqualToAnchor:row.centerYAnchor],
+        [right.centerYAnchor constraintEqualToAnchor:row.centerYAnchor],
+        [right.leadingAnchor constraintGreaterThanOrEqualToAnchor:l.trailingAnchor constant:10]
+    ] mutableCopy];
+    if (unit) {
+        UILabel *u = [[UILabel alloc] init];
+        u.text = unit;
+        u.font = [UIFont systemFontOfSize:14];
+        u.textColor = [UIColor colorWithWhite:0.56 alpha:1.0];
+        u.translatesAutoresizingMaskIntoConstraints = NO;
+        [row addSubview:u];
+        [cs addObjectsFromArray:@[
+            [u.trailingAnchor constraintEqualToAnchor:row.trailingAnchor constant:-14],
+            [u.centerYAnchor constraintEqualToAnchor:row.centerYAnchor],
+            [right.trailingAnchor constraintEqualToAnchor:u.leadingAnchor constant:-6]
+        ]];
+    } else {
+        [cs addObject:[right.trailingAnchor constraintEqualToAnchor:row.trailingAnchor constant:-14]];
+    }
+    [NSLayoutConstraint activateConstraints:cs];
+    return row;
+}
+
+- (UITextField *)numberField:(NSString *)text color:(UIColor *)color bold:(BOOL)bold {
+    UITextField *tf = [[UITextField alloc] init];
+    tf.text = text;
+    tf.textColor = color;
+    tf.font = bold ? [UIFont systemFontOfSize:16 weight:UIFontWeightBold] : [UIFont systemFontOfSize:16];
+    tf.textAlignment = NSTextAlignmentRight;
+    tf.keyboardType = UIKeyboardTypeDecimalPad;
+    tf.placeholder = @"0";
+    tf.delegate = self;
+    [tf addTarget:self action:@selector(updatePreview) forControlEvents:UIControlEventEditingChanged];
+    [tf.widthAnchor constraintEqualToConstant:110].active = YES;
+    return tf;
+}
+
+- (UIDatePicker *)makePicker:(NSDate *)date {
+    UIDatePicker *p = [[UIDatePicker alloc] init];
+    p.datePickerMode = UIDatePickerModeDate;
+    if (@available(iOS 14.0, *)) p.preferredDatePickerStyle = UIDatePickerStyleCompact;
+    p.locale = [NSLocale localeWithLocaleIdentifier:@"vi_VN"];
+    p.date = date ?: [NSDate date];
+    p.tintColor = CTEdGold();
+    return p;
+}
+
+- (UIView *)switchRow:(NSString *)label sw:(UISwitch *)sw {
+    sw.onTintColor = CTEdGreen();
+    [sw addTarget:self action:@selector(onSwitchChanged) forControlEvents:UIControlEventValueChanged];
+    return [self rowWithLabel:label right:sw unit:nil height:48];
+}
+
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.view.backgroundColor = CTEdBg();
+    self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    CTDeal *d = self.existing;
+
+    // Thanh tren: Huy / tieu de / Luu
+    UIView *bar = [[UIView alloc] init];
+    bar.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.view addSubview:bar];
+    UIButton *cancel = [UIButton buttonWithType:UIButtonTypeSystem];
+    [cancel setTitle:@"Huỷ" forState:UIControlStateNormal];
+    [cancel setTitleColor:[UIColor colorWithWhite:0.66 alpha:1.0] forState:UIControlStateNormal];
+    cancel.titleLabel.font = [UIFont systemFontOfSize:16];
+    [cancel addTarget:self action:@selector(onCancel) forControlEvents:UIControlEventTouchUpInside];
+    UIButton *save = [UIButton buttonWithType:UIButtonTypeSystem];
+    [save setTitle:@"Lưu" forState:UIControlStateNormal];
+    [save setTitleColor:CTEdGreen() forState:UIControlStateNormal];
+    save.titleLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightBold];
+    [save addTarget:self action:@selector(onSave) forControlEvents:UIControlEventTouchUpInside];
+    UILabel *title = [[UILabel alloc] init];
+    title.text = d ? @"Sửa căn chốt" : @"Thêm căn chốt";
+    title.font = [UIFont systemFontOfSize:17 weight:UIFontWeightBold];
+    title.textColor = [UIColor whiteColor];
+    for (UIView *v in @[cancel, save, title]) { v.translatesAutoresizingMaskIntoConstraints = NO; [bar addSubview:v]; }
+
+    self.scroll = [[UIScrollView alloc] init];
+    self.scroll.keyboardDismissMode = UIScrollViewKeyboardDismissModeInteractive;
+    self.scroll.alwaysBounceVertical = YES;
+    self.scroll.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.view addSubview:self.scroll];
+
+    UIStackView *stack = [[UIStackView alloc] init];
+    stack.axis = UILayoutConstraintAxisVertical;
+    stack.spacing = 6;
+    stack.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.scroll addSubview:stack];
+
+    // --- THONG TIN CAN ---
+    self.titleField = [[UITextField alloc] init];
+    self.titleField.text = d.title ?: @"";
+    self.titleField.placeholder = @"Tên căn (VD: Căn hộ 2PN Văn Khê)";
+    self.titleField.textColor = [UIColor whiteColor];
+    self.titleField.font = [UIFont systemFontOfSize:16 weight:UIFontWeightSemibold];
+    self.titleField.returnKeyType = UIReturnKeyDone;
+    self.titleField.delegate = self;
+    self.titleField.translatesAutoresizingMaskIntoConstraints = NO;
+    UIView *titleRow = [[UIView alloc] init];
+    [titleRow.heightAnchor constraintEqualToConstant:48].active = YES;
+    [titleRow addSubview:self.titleField];
+    [NSLayoutConstraint activateConstraints:@[
+        [self.titleField.leadingAnchor constraintEqualToAnchor:titleRow.leadingAnchor constant:14],
+        [self.titleField.trailingAnchor constraintEqualToAnchor:titleRow.trailingAnchor constant:-14],
+        [self.titleField.topAnchor constraintEqualToAnchor:titleRow.topAnchor],
+        [self.titleField.bottomAnchor constraintEqualToAnchor:titleRow.bottomAnchor]
+    ]];
+    self.priceField = [self numberField:(d ? [NSString stringWithFormat:@"%g", d.dealPrice] : @"") color:[UIColor whiteColor] bold:NO];
+    self.grossField = [self numberField:(d ? [NSString stringWithFormat:@"%g", d.grossCommission] : @"") color:CTEdGold() bold:YES];
+    [stack addArrangedSubview:[self sectionHeader:@"  THÔNG TIN CĂN"]];
+    [stack addArrangedSubview:[self groupWithRows:@[
+        titleRow,
+        [self rowWithLabel:@"Giá chốt" right:self.priceField unit:@"tr" height:48],
+        [self rowWithLabel:@"Hoa hồng tổng" right:self.grossField unit:@"tr" height:48]
+    ]]];
+    [stack setCustomSpacing:18 afterView:stack.arrangedSubviews.lastObject];
+
+    // --- THUC NHAN ---
+    UIView *modeBox = [[UIView alloc] init];
+    UIView *seg = [[UIView alloc] init];
+    seg.backgroundColor = CTEdBg();
+    seg.layer.cornerRadius = 9;
+    seg.translatesAutoresizingMaskIntoConstraints = NO;
+    [modeBox addSubview:seg];
+    self.modePctBtn = [UIButton buttonWithType:UIButtonTypeSystem];
+    [self.modePctBtn setTitle:@"Theo %" forState:UIControlStateNormal];
+    self.modeAmtBtn = [UIButton buttonWithType:UIButtonTypeSystem];
+    [self.modeAmtBtn setTitle:@"Số tiền tự điền" forState:UIControlStateNormal];
+    UIStackView *segStack = [[UIStackView alloc] initWithArrangedSubviews:@[self.modePctBtn, self.modeAmtBtn]];
+    segStack.distribution = UIStackViewDistributionFillEqually;
+    segStack.spacing = 4;
+    segStack.translatesAutoresizingMaskIntoConstraints = NO;
+    [seg addSubview:segStack];
+    for (UIButton *b in @[self.modePctBtn, self.modeAmtBtn]) {
+        b.layer.cornerRadius = 7;
+        b.titleLabel.font = [UIFont systemFontOfSize:14 weight:UIFontWeightBold];
+        [b addTarget:self action:@selector(onModeTap:) forControlEvents:UIControlEventTouchUpInside];
+    }
+
+    NSMutableArray *chips = [NSMutableArray array];
+    for (NSNumber *p in @[@100, @70, @50, @30]) {
+        UIButton *c = [UIButton buttonWithType:UIButtonTypeSystem];
+        c.tag = p.integerValue;
+        [c setTitle:[NSString stringWithFormat:@"%@%%", p] forState:UIControlStateNormal];
+        c.titleLabel.font = [UIFont systemFontOfSize:13.5 weight:UIFontWeightSemibold];
+        c.layer.cornerRadius = 8;
+        c.layer.borderWidth = 1;
+        [c addTarget:self action:@selector(onChipTap:) forControlEvents:UIControlEventTouchUpInside];
+        [chips addObject:c];
+    }
+    self.chipButtons = chips;
+    UIStackView *chipStack = [[UIStackView alloc] initWithArrangedSubviews:chips];
+    chipStack.distribution = UIStackViewDistributionFillEqually;
+    chipStack.spacing = 6;
+    chipStack.translatesAutoresizingMaskIntoConstraints = NO;
+    [modeBox addSubview:chipStack];
+    self.chipRow = chipStack;
+    [NSLayoutConstraint activateConstraints:@[
+        [seg.topAnchor constraintEqualToAnchor:modeBox.topAnchor constant:10],
+        [seg.leadingAnchor constraintEqualToAnchor:modeBox.leadingAnchor constant:14],
+        [seg.trailingAnchor constraintEqualToAnchor:modeBox.trailingAnchor constant:-14],
+        [seg.heightAnchor constraintEqualToConstant:38],
+        [segStack.topAnchor constraintEqualToAnchor:seg.topAnchor constant:3],
+        [segStack.bottomAnchor constraintEqualToAnchor:seg.bottomAnchor constant:-3],
+        [segStack.leadingAnchor constraintEqualToAnchor:seg.leadingAnchor constant:3],
+        [segStack.trailingAnchor constraintEqualToAnchor:seg.trailingAnchor constant:-3],
+        [chipStack.topAnchor constraintEqualToAnchor:seg.bottomAnchor constant:10],
+        [chipStack.leadingAnchor constraintEqualToAnchor:seg.leadingAnchor],
+        [chipStack.trailingAnchor constraintEqualToAnchor:seg.trailingAnchor],
+        [chipStack.heightAnchor constraintEqualToConstant:32],
+        [chipStack.bottomAnchor constraintEqualToAnchor:modeBox.bottomAnchor constant:-10]
+    ]];
+
+    self.amountMode = (d && d.netAmount > 0);
+    NSString *valText = @"100";
+    if (d && d.netAmount > 0) valText = [NSString stringWithFormat:@"%g", d.netAmount];
+    else if (d) valText = [NSString stringWithFormat:@"%g", d.sharePercent > 0 ? d.sharePercent : 100.0];
+    self.valueField = [self numberField:valText color:[UIColor whiteColor] bold:YES];
+    UIView *valueRow = [self rowWithLabel:@"Giá trị" right:self.valueField unit:@"%" height:48];
+    for (UIView *v in valueRow.subviews) {
+        if ([v isKindOfClass:[UILabel class]] && [((UILabel *)v).text isEqualToString:@"%"]) {
+            self.valueUnitLabel = (UILabel *)v;
+            [self.valueUnitLabel.widthAnchor constraintEqualToConstant:20].active = YES;
+        }
+    }
+
+    self.previewLabel = [[UILabel alloc] init];
+    self.previewLabel.font = [UIFont systemFontOfSize:22 weight:UIFontWeightHeavy];
+    self.previewLabel.textColor = CTEdGreen();
+    UIView *previewRow = [self rowWithLabel:@"Mình nhận được" right:self.previewLabel unit:nil height:56];
+
+    [stack addArrangedSubview:[self sectionHeader:@"  THỰC NHẬN"]];
+    [stack addArrangedSubview:[self groupWithRows:@[modeBox, valueRow, previewRow]]];
+    [stack setCustomSpacing:18 afterView:stack.arrangedSubviews.lastObject];
+
+    // --- NGAY ---
+    BOOL hasDeposit = d ? !(d.noDeposit || d.depositDateStr.length == 0) : YES;
+    NSDate *depDate = d ? CTParseFlexibleDate(d.depositDateStr) : nil;
+    NSDate *sgnDate = d ? CTParseFlexibleDate(d.signDateStr) : nil;
+    BOOL hasSign = d ? (sgnDate != nil) : YES;
+    if (!d) sgnDate = [[NSDate date] dateByAddingTimeInterval:7 * 86400];
+
+    self.depositSwitch = [[UISwitch alloc] init];
+    self.depositSwitch.on = hasDeposit;
+    self.signSwitch = [[UISwitch alloc] init];
+    self.signSwitch.on = hasSign;
+    self.depositPicker = [self makePicker:depDate];
+    self.signPicker = [self makePicker:sgnDate];
+    self.depositRow = [self rowWithLabel:@"Ngày cọc" right:self.depositPicker unit:nil height:48];
+    self.signRow = [self rowWithLabel:@"Hạn ký" right:self.signPicker unit:nil height:48];
+
+    [stack addArrangedSubview:[self sectionHeader:@"  NGÀY"]];
+    [stack addArrangedSubview:[self groupWithRows:@[
+        [self switchRow:@"Đã cọc" sw:self.depositSwitch], self.depositRow,
+        [self switchRow:@"Đã hẹn ngày ký" sw:self.signSwitch], self.signRow
+    ]]];
+    [stack setCustomSpacing:18 afterView:stack.arrangedSubviews.lastObject];
+
+    // --- GHI CHU ---
+    self.noteField = [[UITextField alloc] init];
+    self.noteField.text = d.partnerNote ?: @"";
+    self.noteField.placeholder = @"Chia hoa hồng / nguồn khách…";
+    self.noteField.textColor = [UIColor whiteColor];
+    self.noteField.font = [UIFont systemFontOfSize:15];
+    self.noteField.returnKeyType = UIReturnKeyDone;
+    self.noteField.delegate = self;
+    self.noteField.translatesAutoresizingMaskIntoConstraints = NO;
+    UIView *noteRow = [[UIView alloc] init];
+    [noteRow.heightAnchor constraintEqualToConstant:48].active = YES;
+    [noteRow addSubview:self.noteField];
+    [NSLayoutConstraint activateConstraints:@[
+        [self.noteField.leadingAnchor constraintEqualToAnchor:noteRow.leadingAnchor constant:14],
+        [self.noteField.trailingAnchor constraintEqualToAnchor:noteRow.trailingAnchor constant:-14],
+        [self.noteField.topAnchor constraintEqualToAnchor:noteRow.topAnchor],
+        [self.noteField.bottomAnchor constraintEqualToAnchor:noteRow.bottomAnchor]
+    ]];
+    [stack addArrangedSubview:[self sectionHeader:@"  GHI CHÚ"]];
+    [stack addArrangedSubview:[self groupWithRows:@[noteRow]]];
+
+    if (d) {
+        [stack setCustomSpacing:22 afterView:stack.arrangedSubviews.lastObject];
+        UIButton *del = [UIButton buttonWithType:UIButtonTypeSystem];
+        [del setTitle:@"Xoá căn này" forState:UIControlStateNormal];
+        [del setTitleColor:[UIColor colorWithRed:0.98 green:0.42 blue:0.45 alpha:1.0] forState:UIControlStateNormal];
+        del.titleLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
+        del.backgroundColor = CTEdGroup();
+        del.layer.cornerRadius = 12;
+        [del.heightAnchor constraintEqualToConstant:48].active = YES;
+        [del addTarget:self action:@selector(onDelete) forControlEvents:UIControlEventTouchUpInside];
+        [stack addArrangedSubview:del];
+    }
+
+    UILayoutGuide *safe = self.view.safeAreaLayoutGuide;
+    [NSLayoutConstraint activateConstraints:@[
+        [bar.topAnchor constraintEqualToAnchor:safe.topAnchor constant:4],
+        [bar.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:16],
+        [bar.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-16],
+        [bar.heightAnchor constraintEqualToConstant:44],
+        [cancel.leadingAnchor constraintEqualToAnchor:bar.leadingAnchor],
+        [cancel.centerYAnchor constraintEqualToAnchor:bar.centerYAnchor],
+        [save.trailingAnchor constraintEqualToAnchor:bar.trailingAnchor],
+        [save.centerYAnchor constraintEqualToAnchor:bar.centerYAnchor],
+        [title.centerXAnchor constraintEqualToAnchor:bar.centerXAnchor],
+        [title.centerYAnchor constraintEqualToAnchor:bar.centerYAnchor],
+
+        [self.scroll.topAnchor constraintEqualToAnchor:bar.bottomAnchor constant:4],
+        [self.scroll.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
+        [self.scroll.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
+        [self.scroll.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
+
+        [stack.topAnchor constraintEqualToAnchor:self.scroll.contentLayoutGuide.topAnchor constant:10],
+        [stack.bottomAnchor constraintEqualToAnchor:self.scroll.contentLayoutGuide.bottomAnchor constant:-40],
+        [stack.leadingAnchor constraintEqualToAnchor:self.scroll.frameLayoutGuide.leadingAnchor constant:16],
+        [stack.trailingAnchor constraintEqualToAnchor:self.scroll.frameLayoutGuide.trailingAnchor constant:-16]
+    ]];
+
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(onKeyboard:)
+                                                 name:UIKeyboardWillChangeFrameNotification object:nil];
+    [self applyMode];
+    [self onSwitchChanged];
+}
+
+- (void)dealloc {
+    [[NSNotificationCenter defaultCenter] removeObserver:self];
+}
+
+- (void)onKeyboard:(NSNotification *)n {
+    CGRect kb = [n.userInfo[UIKeyboardFrameEndUserInfoKey] CGRectValue];
+    CGRect local = [self.view convertRect:kb fromView:nil];
+    CGFloat overlap = MAX(0, CGRectGetMaxY(self.view.bounds) - CGRectGetMinY(local));
+    UIEdgeInsets ins = self.scroll.contentInset;
+    ins.bottom = overlap;
+    self.scroll.contentInset = ins;
+    self.scroll.verticalScrollIndicatorInsets = ins;
+}
+
+- (BOOL)textFieldShouldReturn:(UITextField *)textField {
+    [textField resignFirstResponder];
+    return YES;
+}
+
+- (void)onModeTap:(UIButton *)b {
+    BOOL toAmount = (b == self.modeAmtBtn);
+    if (toAmount == self.amountMode) return;
+    double net = [self currentNet];
+    self.amountMode = toAmount;
+    if (toAmount) {
+        self.valueField.text = net > 0 ? [NSString stringWithFormat:@"%g", round(net * 100) / 100] : @"";
+    } else {
+        double gross = CTParseNumber(self.grossField.text);
+        double pct = (gross > 0 && net > 0) ? round(net / gross * 100.0) : 100.0;
+        if (pct <= 0 || pct > 100) pct = 100;
+        self.valueField.text = [NSString stringWithFormat:@"%g", pct];
+    }
+    [self applyMode];
+}
+
+- (void)onChipTap:(UIButton *)c {
+    self.valueField.text = [NSString stringWithFormat:@"%ld", (long)c.tag];
+    [self updatePreview];
+}
+
+- (void)applyMode {
+    UIColor *on = [UIColor colorWithRed:0.18 green:0.21 blue:0.196 alpha:1.0];
+    self.modePctBtn.backgroundColor = self.amountMode ? [UIColor clearColor] : on;
+    self.modeAmtBtn.backgroundColor = self.amountMode ? on : [UIColor clearColor];
+    [self.modePctBtn setTitleColor:self.amountMode ? [UIColor colorWithWhite:0.62 alpha:1.0] : [UIColor whiteColor] forState:UIControlStateNormal];
+    [self.modeAmtBtn setTitleColor:self.amountMode ? [UIColor whiteColor] : [UIColor colorWithWhite:0.62 alpha:1.0] forState:UIControlStateNormal];
+    self.valueUnitLabel.text = self.amountMode ? @"tr" : @"%";
+    self.chipRow.alpha = self.amountMode ? 0.3 : 1.0;
+    self.chipRow.userInteractionEnabled = !self.amountMode;
+    [self updatePreview];
+}
+
+- (double)currentNet {
+    double v = CTParseNumber(self.valueField.text);
+    if (self.amountMode) return MAX(0, v);
+    double pct = (v > 0 && v <= 100) ? v : 100.0;
+    return CTParseNumber(self.grossField.text) * pct / 100.0;
+}
+
+- (void)updatePreview {
+    self.previewLabel.text = CTFormatTr([self currentNet]);
+    double v = CTParseNumber(self.valueField.text);
+    for (UIButton *c in self.chipButtons) {
+        BOOL sel = !self.amountMode && fabs(v - (double)c.tag) < 0.01;
+        c.layer.borderColor = sel ? CTEdGreen().CGColor : [UIColor colorWithWhite:1.0 alpha:0.12].CGColor;
+        c.backgroundColor = sel ? [CTEdGreen() colorWithAlphaComponent:0.14] : [UIColor clearColor];
+        [c setTitleColor:sel ? CTEdGreen() : CTEdLabel() forState:UIControlStateNormal];
+    }
+}
+
+- (void)onSwitchChanged {
+    self.depositPicker.enabled = self.depositSwitch.on;
+    self.depositRow.alpha = self.depositSwitch.on ? 1.0 : 0.35;
+    self.signPicker.enabled = self.signSwitch.on;
+    self.signRow.alpha = self.signSwitch.on ? 1.0 : 0.35;
+}
+
+- (void)onCancel {
+    [self.view endEditing:YES];
+    [self dismissViewControllerAnimated:YES completion:nil];
+}
+
+- (void)onSave {
+    [self.view endEditing:YES];
+    CTDeal *target = self.existing;
+    if (!target) {
+        target = [[CTDeal alloc] init];
+        target.dealId = [[NSUUID UUID] UUIDString];
+        target.collected = NO;
+        [[CTDataStore shared].deals insertObject:target atIndex:0];
+    }
+    NSString *t = [self.titleField.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    target.title = t.length ? t : @"Căn chốt mới";
+    target.dealPrice = CTParseNumber(self.priceField.text);
+    target.grossCommission = CTParseNumber(self.grossField.text);
+    double v = CTParseNumber(self.valueField.text);
+    if (self.amountMode) {
+        target.netAmount = MAX(0, v);
+        target.sharePercent = 100.0;
+    } else {
+        target.netAmount = 0;
+        target.sharePercent = (v > 0 && v <= 100) ? v : 100.0;
+    }
+    NSDateFormatter *fmt = [CTDeal dateFormatter];
+    target.noDeposit = !self.depositSwitch.on;
+    target.depositDateStr = self.depositSwitch.on ? [fmt stringFromDate:self.depositPicker.date] : @"";
+    target.signDateStr = self.signSwitch.on ? [fmt stringFromDate:self.signPicker.date] : @"";
+    target.partnerNote = [self.noteField.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]] ?: @"";
+
+    [CTDataStore shared].isSampleData = NO;
+    [[CTDataStore shared] saveSettings];
+    [[CTDataStore shared] save];
+    void (^done)(void) = self.onDone;
+    [self dismissViewControllerAnimated:YES completion:^{ if (done) done(); }];
+}
+
+- (void)onDelete {
+    UIAlertController *c = [UIAlertController alertControllerWithTitle:@"Xoá căn này?"
+                                                               message:self.existing.title
+                                                        preferredStyle:UIAlertControllerStyleAlert];
+    [c addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
+    [c addAction:[UIAlertAction actionWithTitle:@"Xoá" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *a) {
+        [[CTDataStore shared].deals removeObject:self.existing];
+        [[CTDataStore shared] save];
+        void (^done)(void) = self.onDone;
+        [self dismissViewControllerAnimated:YES completion:^{ if (done) done(); }];
+    }]];
+    [self presentViewController:c animated:YES completion:nil];
 }
 
 @end
@@ -1545,94 +2055,12 @@ static void CTStyleColumnTable(UITableView *tv) {
 }
 
 - (void)presentDealEditor:(CTDeal *)existing {
-    BOOL isEdit = (existing != nil);
-    UIAlertController *ac = [UIAlertController alertControllerWithTitle:isEdit ? @"Sửa căn chốt" : @"Thêm căn chốt"
-                                                            message:@"Tiền tính theo triệu đồng · Ngày nhập dd/MM/yyyy"
-                                                     preferredStyle:UIAlertControllerStyleAlert];
-
-    [ac addTextFieldWithConfigurationHandler:^(UITextField *tf) {
-        tf.placeholder = @"Tên căn (VD: Căn hộ 2PN Văn Khê)";
-        tf.text = existing.title ?: @"";
-    }];
-    [ac addTextFieldWithConfigurationHandler:^(UITextField *tf) {
-        tf.placeholder = @"Giá chốt (tr, VD: 12)";
-        tf.keyboardType = UIKeyboardTypeDecimalPad;
-        tf.text = existing ? [NSString stringWithFormat:@"%g", existing.dealPrice] : @"";
-    }];
-    [ac addTextFieldWithConfigurationHandler:^(UITextField *tf) {
-        tf.placeholder = @"Hoa hồng tổng của căn (tr, VD: 12)";
-        tf.keyboardType = UIKeyboardTypeDecimalPad;
-        tf.text = existing ? [NSString stringWithFormat:@"%g", existing.grossCommission] : @"";
-    }];
-    [ac addTextFieldWithConfigurationHandler:^(UITextField *tf) {
-        tf.placeholder = @"Ngày cọc (dd/MM/yyyy, trống = chưa cọc)";
-        tf.text = existing.depositDateStr ?: @"";
-    }];
-    [ac addTextFieldWithConfigurationHandler:^(UITextField *tf) {
-        tf.placeholder = @"Hạn ký (dd/MM/yyyy)";
-        tf.text = existing.signDateStr ?: @"";
-    }];
-    [ac addTextFieldWithConfigurationHandler:^(UITextField *tf) {
-        tf.placeholder = @"Ghi chú chia hoa hồng / nguồn (tuỳ chọn)";
-        tf.text = existing.partnerNote ?: @"";
-    }];
-    [ac addTextFieldWithConfigurationHandler:^(UITextField *tf) {
-        tf.placeholder = @"Thực nhận: 50% hoặc số tiền (tr, VD: 6)";
-        tf.keyboardType = UIKeyboardTypeNumbersAndPunctuation;
-        if (existing && existing.netAmount > 0) {
-            tf.text = [NSString stringWithFormat:@"%g", existing.netAmount];
-        } else if (existing) {
-            tf.text = [NSString stringWithFormat:@"%g%%", existing.sharePercent > 0 ? existing.sharePercent : 100.0];
-        } else {
-            tf.text = @"100%";
-        }
-    }];
-
-    UIAlertAction *saveAct = [UIAlertAction actionWithTitle:@"Lưu" style:UIAlertActionStyleDefault handler:^(UIAlertAction * _Nonnull action) {
-        NSString *t = [ac.textFields[0].text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
-        if (t.length == 0) t = @"Căn chốt mới";
-        double pr = [[ac.textFields[1].text stringByReplacingOccurrencesOfString:@"," withString:@"."] doubleValue];
-        double cm = [[ac.textFields[2].text stringByReplacingOccurrencesOfString:@"," withString:@"."] doubleValue];
-        NSString *dep = [ac.textFields[3].text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
-        NSString *sgn = [ac.textFields[4].text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
-        NSString *note = [ac.textFields[5].text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
-        // Dong cuoi: "50%" = theo phan tram hoa hong tong; "6" = so tien tu dien (tr); trong = 100%
-        NSString *netRaw = [[ac.textFields[6].text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]]
-                            stringByReplacingOccurrencesOfString:@"," withString:@"."];
-        double pct = 100.0, netAmt = 0.0;
-        if ([netRaw containsString:@"%"]) {
-            pct = [[netRaw stringByReplacingOccurrencesOfString:@"%" withString:@""] doubleValue];
-            if (pct <= 0 || pct > 100) pct = 100.0;
-        } else if (netRaw.length > 0) {
-            netAmt = [netRaw doubleValue];
-            if (netAmt < 0) netAmt = 0;
-        }
-
-        CTDeal *target = existing ?: [[CTDeal alloc] init];
-        if (!existing) {
-            target.dealId = [[NSUUID UUID] UUIDString];
-            target.collected = NO;
-            [[CTDataStore shared].deals insertObject:target atIndex:0];
-        }
-        target.title = t;
-        target.dealPrice = pr;
-        target.grossCommission = cm;
-        target.sharePercent = pct;
-        target.netAmount = netAmt;
-        target.depositDateStr = dep;
-        target.noDeposit = (dep.length == 0);
-        target.signDateStr = sgn;
-        target.partnerNote = note;
-
-        [CTDataStore shared].isSampleData = NO;
-        [[CTDataStore shared] saveSettings];
-        [[CTDataStore shared] save];
-        [self refreshAll];
-    }];
-
-    [ac addAction:[UIAlertAction actionWithTitle:@"Huỷ" style:UIAlertActionStyleCancel handler:nil]];
-    [ac addAction:saveAct];
-    [self presentViewController:ac animated:YES completion:nil];
+    CTDealEditorViewController *ed = [[CTDealEditorViewController alloc] init];
+    ed.existing = existing;
+    __weak typeof(self) weakSelf = self;
+    ed.onDone = ^{ [weakSelf refreshAll]; };
+    ed.modalPresentationStyle = UIModalPresentationFullScreen;
+    [self presentViewController:ed animated:YES completion:nil];
 }
 
 - (void)onOpenMenu {
