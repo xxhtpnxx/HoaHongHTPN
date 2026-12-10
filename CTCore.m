@@ -276,6 +276,92 @@ static NSString *CTShortDate(NSString *ddMMyyyy) {
 
 @end
 
+// Do rong cac cot bang chot
+static const CGFloat CTColCheck = 32.0;
+static const CGFloat CTColPrice = 46.0;
+static const CGFloat CTColComm  = 58.0;
+static const CGFloat CTColDate  = 84.0;
+
+static UIView *CTMakeColumnLine(UIView *parent) {
+    UIView *line = [[UIView alloc] init];
+    line.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.08];
+    line.translatesAutoresizingMaskIntoConstraints = NO;
+    [parent addSubview:line];
+    [NSLayoutConstraint activateConstraints:@[
+        [line.topAnchor constraintEqualToAnchor:parent.topAnchor],
+        [line.bottomAnchor constraintEqualToAnchor:parent.bottomAnchor],
+        [line.widthAnchor constraintEqualToConstant:0.5]
+    ]];
+    return line;
+}
+
+static UIView *CTMakeColumnHeader(void) {
+    UIView *h = [[UIView alloc] init];
+    h.backgroundColor = [UIColor colorWithRed:0.133 green:0.157 blue:0.145 alpha:1.0];
+    UIView *v1 = CTMakeColumnLine(h), *v2 = CTMakeColumnLine(h), *v3 = CTMakeColumnLine(h), *v4 = CTMakeColumnLine(h);
+    UIView *bottom = [[UIView alloc] init];
+    bottom.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.12];
+    bottom.translatesAutoresizingMaskIntoConstraints = NO;
+    [h addSubview:bottom];
+    NSArray *titles = @[@"✓", @"CĂN · CỌC", @"TỔNG", @"NHẬN", @"HẠN KÝ"];
+    NSMutableArray *labels = [NSMutableArray array];
+    for (NSString *t in titles) {
+        UILabel *l = [[UILabel alloc] init];
+        l.text = t;
+        l.font = [UIFont systemFontOfSize:10.5 weight:UIFontWeightBold];
+        l.textColor = [UIColor colorWithWhite:0.66 alpha:1.0];
+        l.adjustsFontSizeToFitWidth = YES;
+        l.minimumScaleFactor = 0.8;
+        l.translatesAutoresizingMaskIntoConstraints = NO;
+        [h addSubview:l];
+        [labels addObject:l];
+    }
+    UILabel *lc = labels[0], *ln = labels[1], *lp = labels[2], *lm = labels[3], *ld = labels[4];
+    lc.textAlignment = NSTextAlignmentCenter;
+    lp.textAlignment = NSTextAlignmentRight;
+    lm.textAlignment = NSTextAlignmentRight;
+    ld.textAlignment = NSTextAlignmentCenter;
+    [NSLayoutConstraint activateConstraints:@[
+        [v1.leadingAnchor constraintEqualToAnchor:h.leadingAnchor constant:CTColCheck],
+        [v4.trailingAnchor constraintEqualToAnchor:h.trailingAnchor constant:-CTColDate],
+        [v3.trailingAnchor constraintEqualToAnchor:v4.leadingAnchor constant:-CTColComm],
+        [v2.trailingAnchor constraintEqualToAnchor:v3.leadingAnchor constant:-CTColPrice],
+        [lc.leadingAnchor constraintEqualToAnchor:h.leadingAnchor],
+        [lc.trailingAnchor constraintEqualToAnchor:v1.leadingAnchor],
+        [ln.leadingAnchor constraintEqualToAnchor:v1.trailingAnchor constant:8],
+        [ln.trailingAnchor constraintEqualToAnchor:v2.leadingAnchor constant:-6],
+        [lp.leadingAnchor constraintEqualToAnchor:v2.trailingAnchor constant:3],
+        [lp.trailingAnchor constraintEqualToAnchor:v3.leadingAnchor constant:-6],
+        [lm.leadingAnchor constraintEqualToAnchor:v3.trailingAnchor constant:3],
+        [lm.trailingAnchor constraintEqualToAnchor:v4.leadingAnchor constant:-6],
+        [ld.leadingAnchor constraintEqualToAnchor:v4.trailingAnchor constant:2],
+        [ld.trailingAnchor constraintEqualToAnchor:h.trailingAnchor constant:-2],
+        [lc.centerYAnchor constraintEqualToAnchor:h.centerYAnchor],
+        [ln.centerYAnchor constraintEqualToAnchor:h.centerYAnchor],
+        [lp.centerYAnchor constraintEqualToAnchor:h.centerYAnchor],
+        [lm.centerYAnchor constraintEqualToAnchor:h.centerYAnchor],
+        [ld.centerYAnchor constraintEqualToAnchor:h.centerYAnchor],
+        [bottom.leadingAnchor constraintEqualToAnchor:h.leadingAnchor],
+        [bottom.trailingAnchor constraintEqualToAnchor:h.trailingAnchor],
+        [bottom.bottomAnchor constraintEqualToAnchor:h.bottomAnchor],
+        [bottom.heightAnchor constraintEqualToConstant:0.5]
+    ]];
+    return h;
+}
+
+static void CTStyleColumnTable(UITableView *tv) {
+    tv.backgroundColor = [UIColor colorWithRed:0.082 green:0.094 blue:0.086 alpha:1.0];
+    tv.rowHeight = UITableViewAutomaticDimension;
+    tv.estimatedRowHeight = 56;
+    tv.sectionHeaderHeight = 30;
+    tv.estimatedSectionHeaderHeight = 30;
+    if (@available(iOS 15.0, *)) tv.sectionHeaderTopPadding = 0;
+    tv.layer.cornerRadius = 12;
+    tv.layer.borderWidth = 1;
+    tv.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.10].CGColor;
+    tv.clipsToBounds = YES;
+}
+
 @protocol CTDealCellDelegate <NSObject>
 - (void)dealCellDidToggleCollected:(CTDeal *)deal;
 - (void)dealCellDidTapEdit:(CTDeal *)deal;
@@ -309,101 +395,124 @@ static NSString *CTShortDate(NSString *ddMMyyyy) {
     sep.translatesAutoresizingMaskIntoConstraints = NO;
     [self.contentView addSubview:sep];
 
+    // Duong ke doc giua cac cot
+    UIView *v1 = CTMakeColumnLine(self.contentView);
+    UIView *v2 = CTMakeColumnLine(self.contentView);
+    UIView *v3 = CTMakeColumnLine(self.contentView);
+    UIView *v4 = CTMakeColumnLine(self.contentView);
+
     self.checkButton = [UIButton buttonWithType:UIButtonTypeCustom];
-    self.checkButton.layer.cornerRadius = 6;
-    self.checkButton.layer.borderWidth = 1.5;
+    self.checkButton.layer.cornerRadius = 5;
+    self.checkButton.layer.borderWidth = 2;
     self.checkButton.translatesAutoresizingMaskIntoConstraints = NO;
     [self.checkButton addTarget:self action:@selector(onCheckTap) forControlEvents:UIControlEventTouchUpInside];
     [self.contentView addSubview:self.checkButton];
 
     self.titleLabel = [[UILabel alloc] init];
     self.titleLabel.textColor = [UIColor whiteColor];
-    self.titleLabel.font = [UIFont systemFontOfSize:14.5 weight:UIFontWeightSemibold];
+    self.titleLabel.font = [UIFont systemFontOfSize:13.5 weight:UIFontWeightBold];
     self.titleLabel.numberOfLines = 2;
     self.titleLabel.translatesAutoresizingMaskIntoConstraints = NO;
     [self.contentView addSubview:self.titleLabel];
 
     self.subLabel = [[UILabel alloc] init];
-    self.subLabel.font = [UIFont systemFontOfSize:11.5 weight:UIFontWeightMedium];
+    self.subLabel.font = [UIFont systemFontOfSize:11 weight:UIFontWeightMedium];
+    self.subLabel.numberOfLines = 2;
     self.subLabel.translatesAutoresizingMaskIntoConstraints = NO;
     [self.contentView addSubview:self.subLabel];
 
     self.priceLabel = [[UILabel alloc] init];
-    self.priceLabel.textColor = [UIColor colorWithWhite:0.72 alpha:1.0];
-    self.priceLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightMedium];
+    self.priceLabel.textColor = [UIColor colorWithWhite:0.80 alpha:1.0];
+    self.priceLabel.font = [UIFont systemFontOfSize:12.5 weight:UIFontWeightMedium];
     self.priceLabel.textAlignment = NSTextAlignmentRight;
+    self.priceLabel.adjustsFontSizeToFitWidth = YES;
+    self.priceLabel.minimumScaleFactor = 0.7;
     self.priceLabel.translatesAutoresizingMaskIntoConstraints = NO;
     [self.contentView addSubview:self.priceLabel];
 
     self.commissionLabel = [[UILabel alloc] init];
-    self.commissionLabel.font = [UIFont systemFontOfSize:14.5 weight:UIFontWeightBold];
+    self.commissionLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightHeavy];
     self.commissionLabel.textAlignment = NSTextAlignmentRight;
-    self.commissionLabel.translatesAutoresizingMaskIntoConstraints = NO;
-    [self.contentView addSubview:self.commissionLabel];
+    self.commissionLabel.adjustsFontSizeToFitWidth = YES;
+    self.commissionLabel.minimumScaleFactor = 0.7;
 
     self.shareSubLabel = [[UILabel alloc] init];
-    self.shareSubLabel.font = [UIFont systemFontOfSize:10.5 weight:UIFontWeightMedium];
+    self.shareSubLabel.font = [UIFont systemFontOfSize:10 weight:UIFontWeightMedium];
     self.shareSubLabel.textColor = [UIColor colorWithWhite:0.55 alpha:1.0];
     self.shareSubLabel.textAlignment = NSTextAlignmentRight;
-    self.shareSubLabel.translatesAutoresizingMaskIntoConstraints = NO;
-    [self.contentView addSubview:self.shareSubLabel];
+
+    UIStackView *commStack = [[UIStackView alloc] initWithArrangedSubviews:@[self.commissionLabel, self.shareSubLabel]];
+    commStack.axis = UILayoutConstraintAxisVertical;
+    commStack.alignment = UIStackViewAlignmentFill;
+    commStack.spacing = 1;
+    commStack.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.contentView addSubview:commStack];
 
     self.signDateLabel = [[UILabel alloc] init];
     self.signDateLabel.textColor = [UIColor whiteColor];
-    self.signDateLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
-    self.signDateLabel.textAlignment = NSTextAlignmentRight;
-    self.signDateLabel.translatesAutoresizingMaskIntoConstraints = NO;
-    [self.contentView addSubview:self.signDateLabel];
+    self.signDateLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightBold];
+    self.signDateLabel.textAlignment = NSTextAlignmentCenter;
 
     self.statusBadgeLabel = [[UILabel alloc] init];
-    self.statusBadgeLabel.font = [UIFont systemFontOfSize:10.5 weight:UIFontWeightSemibold];
+    self.statusBadgeLabel.font = [UIFont systemFontOfSize:10 weight:UIFontWeightBold];
     self.statusBadgeLabel.textAlignment = NSTextAlignmentCenter;
-    self.statusBadgeLabel.layer.cornerRadius = 4;
+    self.statusBadgeLabel.adjustsFontSizeToFitWidth = YES;
+    self.statusBadgeLabel.minimumScaleFactor = 0.75;
+    self.statusBadgeLabel.layer.cornerRadius = 5;
     self.statusBadgeLabel.layer.masksToBounds = YES;
-    self.statusBadgeLabel.translatesAutoresizingMaskIntoConstraints = NO;
-    [self.contentView addSubview:self.statusBadgeLabel];
+
+    UIStackView *dateStack = [[UIStackView alloc] initWithArrangedSubviews:@[self.signDateLabel, self.statusBadgeLabel]];
+    dateStack.axis = UILayoutConstraintAxisVertical;
+    dateStack.alignment = UIStackViewAlignmentCenter;
+    dateStack.spacing = 3;
+    dateStack.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.contentView addSubview:dateStack];
 
     UILongPressGestureRecognizer *lp = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(onLongPress:)];
     [self.contentView addGestureRecognizer:lp];
 
+    UIView *cv = self.contentView;
+    NSLayoutConstraint *minH = [cv.heightAnchor constraintGreaterThanOrEqualToConstant:52];
+    minH.priority = UILayoutPriorityDefaultHigh;
     [NSLayoutConstraint activateConstraints:@[
-        [self.checkButton.leadingAnchor constraintEqualToAnchor:self.contentView.leadingAnchor constant:12],
-        [self.checkButton.centerYAnchor constraintEqualToAnchor:self.contentView.centerYAnchor],
-        [self.checkButton.widthAnchor constraintEqualToConstant:24],
-        [self.checkButton.heightAnchor constraintEqualToConstant:24],
+        minH,
+        [v1.leadingAnchor constraintEqualToAnchor:cv.leadingAnchor constant:CTColCheck],
+        [v4.trailingAnchor constraintEqualToAnchor:cv.trailingAnchor constant:-CTColDate],
+        [v3.trailingAnchor constraintEqualToAnchor:v4.leadingAnchor constant:-CTColComm],
+        [v2.trailingAnchor constraintEqualToAnchor:v3.leadingAnchor constant:-CTColPrice],
 
-        [self.titleLabel.leadingAnchor constraintEqualToAnchor:self.checkButton.trailingAnchor constant:10],
-        [self.titleLabel.topAnchor constraintEqualToAnchor:self.contentView.topAnchor constant:10],
-        [self.titleLabel.trailingAnchor constraintEqualToAnchor:self.priceLabel.leadingAnchor constant:-6],
+        [self.checkButton.centerXAnchor constraintEqualToAnchor:cv.leadingAnchor constant:CTColCheck / 2.0],
+        [self.checkButton.centerYAnchor constraintEqualToAnchor:cv.centerYAnchor],
+        [self.checkButton.widthAnchor constraintEqualToConstant:20],
+        [self.checkButton.heightAnchor constraintEqualToConstant:20],
 
+        [self.titleLabel.leadingAnchor constraintEqualToAnchor:v1.trailingAnchor constant:8],
+        [self.titleLabel.trailingAnchor constraintEqualToAnchor:v2.leadingAnchor constant:-6],
+        [self.titleLabel.topAnchor constraintEqualToAnchor:cv.topAnchor constant:8],
         [self.subLabel.leadingAnchor constraintEqualToAnchor:self.titleLabel.leadingAnchor],
-        [self.subLabel.topAnchor constraintEqualToAnchor:self.titleLabel.bottomAnchor constant:3],
-        [self.subLabel.bottomAnchor constraintLessThanOrEqualToAnchor:self.contentView.bottomAnchor constant:-10],
+        [self.subLabel.trailingAnchor constraintEqualToAnchor:self.titleLabel.trailingAnchor],
+        [self.subLabel.topAnchor constraintEqualToAnchor:self.titleLabel.bottomAnchor constant:2],
+        [self.subLabel.bottomAnchor constraintLessThanOrEqualToAnchor:cv.bottomAnchor constant:-8],
 
-        [self.priceLabel.topAnchor constraintEqualToAnchor:self.contentView.topAnchor constant:12],
-        [self.priceLabel.trailingAnchor constraintEqualToAnchor:self.commissionLabel.leadingAnchor constant:-6],
-        [self.priceLabel.widthAnchor constraintEqualToConstant:50],
+        [self.priceLabel.leadingAnchor constraintEqualToAnchor:v2.trailingAnchor constant:3],
+        [self.priceLabel.trailingAnchor constraintEqualToAnchor:v3.leadingAnchor constant:-6],
+        [self.priceLabel.centerYAnchor constraintEqualToAnchor:cv.centerYAnchor],
 
-        [self.commissionLabel.topAnchor constraintEqualToAnchor:self.contentView.topAnchor constant:10],
-        [self.commissionLabel.trailingAnchor constraintEqualToAnchor:self.signDateLabel.leadingAnchor constant:-8],
-        [self.commissionLabel.widthAnchor constraintEqualToConstant:62],
+        [commStack.leadingAnchor constraintEqualToAnchor:v3.trailingAnchor constant:3],
+        [commStack.trailingAnchor constraintEqualToAnchor:v4.leadingAnchor constant:-6],
+        [commStack.centerYAnchor constraintEqualToAnchor:cv.centerYAnchor],
 
-        [self.shareSubLabel.topAnchor constraintEqualToAnchor:self.commissionLabel.bottomAnchor constant:2],
-        [self.shareSubLabel.trailingAnchor constraintEqualToAnchor:self.commissionLabel.trailingAnchor],
-        [self.shareSubLabel.widthAnchor constraintEqualToConstant:62],
-
-        [self.signDateLabel.topAnchor constraintEqualToAnchor:self.contentView.topAnchor constant:9],
-        [self.signDateLabel.trailingAnchor constraintEqualToAnchor:self.contentView.trailingAnchor constant:-12],
-        [self.signDateLabel.widthAnchor constraintEqualToConstant:66],
-
-        [self.statusBadgeLabel.topAnchor constraintEqualToAnchor:self.signDateLabel.bottomAnchor constant:3],
-        [self.statusBadgeLabel.trailingAnchor constraintEqualToAnchor:self.signDateLabel.trailingAnchor],
-        [self.statusBadgeLabel.widthAnchor constraintGreaterThanOrEqualToConstant:58],
+        [dateStack.leadingAnchor constraintEqualToAnchor:v4.trailingAnchor constant:4],
+        [dateStack.trailingAnchor constraintEqualToAnchor:cv.trailingAnchor constant:-4],
+        [dateStack.centerYAnchor constraintEqualToAnchor:cv.centerYAnchor],
+        [dateStack.topAnchor constraintGreaterThanOrEqualToAnchor:cv.topAnchor constant:6],
+        [dateStack.bottomAnchor constraintLessThanOrEqualToAnchor:cv.bottomAnchor constant:-6],
+        [self.statusBadgeLabel.widthAnchor constraintEqualToConstant:CTColDate - 10],
         [self.statusBadgeLabel.heightAnchor constraintEqualToConstant:17],
 
-        [sep.leadingAnchor constraintEqualToAnchor:self.contentView.leadingAnchor constant:12],
-        [sep.trailingAnchor constraintEqualToAnchor:self.contentView.trailingAnchor constant:-12],
-        [sep.bottomAnchor constraintEqualToAnchor:self.contentView.bottomAnchor],
+        [sep.leadingAnchor constraintEqualToAnchor:cv.leadingAnchor],
+        [sep.trailingAnchor constraintEqualToAnchor:cv.trailingAnchor],
+        [sep.bottomAnchor constraintEqualToAnchor:cv.bottomAnchor],
         [sep.heightAnchor constraintEqualToConstant:0.5]
     ]];
 
@@ -430,9 +539,11 @@ static NSString *CTShortDate(NSString *ddMMyyyy) {
         : [UIColor colorWithRed:0.96 green:0.56 blue:0.25 alpha:1.0];
 
     if (deal.sharePercent > 0 && fabs(deal.sharePercent - 100.0) > 0.1) {
-        self.shareSubLabel.text = [NSString stringWithFormat:@"%.0f%%/%@", deal.sharePercent, CTFormatTr(deal.grossCommission)];
+        self.shareSubLabel.text = [NSString stringWithFormat:@"%.0f%%", deal.sharePercent];
+        self.shareSubLabel.hidden = NO;
     } else {
         self.shareSubLabel.text = @"";
+        self.shareSubLabel.hidden = YES;
     }
 
     NSMutableArray *subParts = [NSMutableArray array];
@@ -600,6 +711,7 @@ static NSString *CTShortDate(NSString *ddMMyyyy) {
 @end
 
 @interface CTCommissionViewController () <UITableViewDataSource, UITableViewDelegate, UISearchBarDelegate, CTDealCellDelegate>
+@property (nonatomic, strong) UIView *tabRowView;
 @property (nonatomic, assign) NSInteger activeTab;
 @property (nonatomic, assign) CTFilterType activeFilter;
 @property (nonatomic, assign) CTStatsPeriodType statsPeriod;
@@ -720,6 +832,7 @@ static NSString *CTShortDate(NSString *ddMMyyyy) {
     tabRow.spacing = 8;
     tabRow.translatesAutoresizingMaskIntoConstraints = NO;
     [self.view addSubview:tabRow];
+    self.tabRowView = tabRow;
 
     UIButton *tabBoard = [UIButton buttonWithType:UIButtonTypeSystem];
     tabBoard.tag = 0;
@@ -878,7 +991,7 @@ static NSString *CTShortDate(NSString *ddMMyyyy) {
     self.dealsTableView.keyboardDismissMode = UIScrollViewKeyboardDismissModeOnDrag;
     self.dealsTableView.dataSource = self;
     self.dealsTableView.delegate = self;
-    self.dealsTableView.rowHeight = 66;
+    CTStyleColumnTable(self.dealsTableView);
     self.dealsTableView.translatesAutoresizingMaskIntoConstraints = NO;
     [self.boardContainer addSubview:self.dealsTableView];
 
@@ -894,7 +1007,7 @@ static NSString *CTShortDate(NSString *ddMMyyyy) {
 
     UILayoutGuide *safe = self.view.safeAreaLayoutGuide;
     [NSLayoutConstraint activateConstraints:@[
-        [self.boardContainer.topAnchor constraintEqualToAnchor:safe.topAnchor constant:132],
+        [self.boardContainer.topAnchor constraintEqualToAnchor:self.tabRowView.bottomAnchor constant:4],
         [self.boardContainer.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
         [self.boardContainer.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
         [self.boardContainer.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
@@ -919,8 +1032,8 @@ static NSString *CTShortDate(NSString *ddMMyyyy) {
         [self.searchBar.heightAnchor constraintEqualToConstant:40],
 
         [self.dealsTableView.topAnchor constraintEqualToAnchor:self.searchBar.bottomAnchor constant:2],
-        [self.dealsTableView.leadingAnchor constraintEqualToAnchor:self.boardContainer.leadingAnchor],
-        [self.dealsTableView.trailingAnchor constraintEqualToAnchor:self.boardContainer.trailingAnchor],
+        [self.dealsTableView.leadingAnchor constraintEqualToAnchor:self.boardContainer.leadingAnchor constant:14],
+        [self.dealsTableView.trailingAnchor constraintEqualToAnchor:self.boardContainer.trailingAnchor constant:-14],
         [self.dealsTableView.bottomAnchor constraintEqualToAnchor:addBtn.topAnchor constant:-8],
 
         [addBtn.leadingAnchor constraintEqualToAnchor:self.boardContainer.leadingAnchor constant:16],
@@ -1031,13 +1144,13 @@ static NSString *CTShortDate(NSString *ddMMyyyy) {
     self.statsDealsTableView.separatorStyle = UITableViewCellSeparatorStyleNone;
     self.statsDealsTableView.dataSource = self;
     self.statsDealsTableView.delegate = self;
-    self.statsDealsTableView.rowHeight = 66;
+    CTStyleColumnTable(self.statsDealsTableView);
     self.statsDealsTableView.translatesAutoresizingMaskIntoConstraints = NO;
     [self.statsContainer addSubview:self.statsDealsTableView];
 
     UILayoutGuide *safe = self.view.safeAreaLayoutGuide;
     [NSLayoutConstraint activateConstraints:@[
-        [self.statsContainer.topAnchor constraintEqualToAnchor:safe.topAnchor constant:132],
+        [self.statsContainer.topAnchor constraintEqualToAnchor:self.tabRowView.bottomAnchor constant:4],
         [self.statsContainer.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
         [self.statsContainer.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
         [self.statsContainer.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
@@ -1081,9 +1194,9 @@ static NSString *CTShortDate(NSString *ddMMyyyy) {
         [self.chartPeakLabel.trailingAnchor constraintEqualToAnchor:self.statsContainer.trailingAnchor constant:-14],
 
         [self.statsDealsTableView.topAnchor constraintEqualToAnchor:self.chartPeakLabel.bottomAnchor constant:6],
-        [self.statsDealsTableView.leadingAnchor constraintEqualToAnchor:self.statsContainer.leadingAnchor],
-        [self.statsDealsTableView.trailingAnchor constraintEqualToAnchor:self.statsContainer.trailingAnchor],
-        [self.statsDealsTableView.bottomAnchor constraintEqualToAnchor:safe.bottomAnchor]
+        [self.statsDealsTableView.leadingAnchor constraintEqualToAnchor:self.statsContainer.leadingAnchor constant:14],
+        [self.statsDealsTableView.trailingAnchor constraintEqualToAnchor:self.statsContainer.trailingAnchor constant:-14],
+        [self.statsDealsTableView.bottomAnchor constraintEqualToAnchor:safe.bottomAnchor constant:-8]
     ]];
 }
 
@@ -1583,7 +1696,18 @@ static NSString *CTShortDate(NSString *ddMMyyyy) {
     }
     CTDeal *deal = (tableView == self.dealsTableView) ? self.filteredDeals[indexPath.row] : self.periodDeals[indexPath.row];
     [cell configureWithDeal:deal];
+    cell.contentView.backgroundColor = (indexPath.row % 2 == 1)
+        ? [UIColor colorWithRed:0.106 green:0.118 blue:0.110 alpha:1.0]
+        : [UIColor colorWithRed:0.082 green:0.094 blue:0.086 alpha:1.0];
     return cell;
+}
+
+- (UIView *)tableView:(UITableView *)tableView viewForHeaderInSection:(NSInteger)section {
+    return CTMakeColumnHeader();
+}
+
+- (CGFloat)tableView:(UITableView *)tableView heightForHeaderInSection:(NSInteger)section {
+    return 30;
 }
 
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
